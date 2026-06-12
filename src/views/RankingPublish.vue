@@ -292,6 +292,7 @@ function getRoundGroups(round: number) {
   const athleteBests = new Map<string, ScoreRecord>()
 
   scores.forEach(score => {
+    if (!score.isQualified) return
     const existing = athleteBests.get(score.athleteId)
     if (!existing) {
       athleteBests.set(score.athleteId, score)

@@ -168,9 +168,12 @@ export const useEventStore = defineStore('event', () => {
   }
 
   function updateEventStatus(id: string, status: SportsEvent['status']) {
-    const event = getEventById(id)
-    if (event) {
-      event.status = status
+    const index = events.value.findIndex(e => e.id === id)
+    if (index !== -1) {
+      events.value[index] = {
+        ...events.value[index],
+        status
+      }
     }
   }
 

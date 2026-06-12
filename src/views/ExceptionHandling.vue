@@ -357,19 +357,31 @@ function getDeltaClass(diff: ScoreCorrectionDiff) {
   if (!diff.beforeQualified && diff.afterQualified) return 'delta-improved'
   if (diff.beforeQualified && !diff.afterQualified) return 'delta-worse'
   if (!diff.beforeQualified && !diff.afterQualified) return 'delta-neutral'
+  const isDistance = diff.afterDisplay.includes('m')
   const delta = diff.afterResult - diff.beforeResult
   if (delta === 0) return 'delta-neutral'
-  return delta < 0 ? 'delta-improved' : 'delta-worse'
+  if (isDistance) {
+    return delta > 0 ? 'delta-improved' : 'delta-worse'
+  } else {
+    return delta < 0 ? 'delta-improved' : 'delta-worse'
+  }
 }
 
 function getDeltaText(diff: ScoreCorrectionDiff) {
   if (!diff.beforeQualified && diff.afterQualified) return '由无效改为有效，可参与排名'
   if (diff.beforeQualified && !diff.afterQualified) return '由有效改为无效，不再参与排名'
   if (!diff.beforeQualified && !diff.afterQualified) return '均为无效成绩'
+  const isDistance = diff.afterDisplay.includes('m')
   const delta = Math.abs(diff.afterResult - diff.beforeResult)
-  const direction = diff.afterResult < diff.beforeResult ? '更快' : '更慢'
+  const unit = isDistance ? '米' : '秒'
+  let direction: string
   if (delta === 0) return '成绩未变'
-  return `${direction} ${delta.toFixed(2)} ${diff.afterDisplay.includes('m') ? '米' : '秒'}`
+  if (isDistance) {
+    direction = diff.afterResult > diff.beforeResult ? '更远' : '更近'
+  } else {
+    direction = diff.afterResult < diff.beforeResult ? '更快' : '更慢'
+  }
+  return `${direction} ${delta.toFixed(2)} ${unit}`
 }
 
 function handleDelete(id: string) {
