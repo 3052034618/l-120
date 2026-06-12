@@ -57,15 +57,20 @@
             {{ getScoringMethodLabel(row.scoringMethod) }}
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="120">
           <template #default="{ row }">
-            <el-tag :type="getStatusType(row.status)">{{ getEventStatusLabel(row.status) }}</el-tag>
+            <div style="display: flex; align-items: center; gap: 6px">
+              <el-tag :type="getStatusType(row.status)">{{ getEventStatusLabel(row.status) }}</el-tag>
+              <el-tag v-if="row.locked" type="warning" effect="dark" size="small">
+                <el-icon><Lock /></el-icon>
+              </el-tag>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="280" fixed="right">
+        <el-table-column label="操作" width="320" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openEntryDialog(row)">参赛名单</el-button>
-            <el-button link type="primary" @click="openEditDialog(row)">编辑</el-button>
+            <el-button link type="primary" :disabled="row.locked" @click="openEditDialog(row)">编辑</el-button>
             <el-dropdown @command="onDropdownCommand(row)">
               <el-button link type="primary">
                 状态变更 <el-icon class="el-icon--right"><ArrowDown /></el-icon>
@@ -75,10 +80,18 @@
                   <el-dropdown-item command="pending">待开始</el-dropdown-item>
                   <el-dropdown-item command="ongoing">进行中</el-dropdown-item>
                   <el-dropdown-item command="finished">已结束</el-dropdown-item>
+                  <el-dropdown-item divided :command="row.locked ? 'unlock' : 'lock'">
+                    <el-icon style="margin-right: 4px"><Lock v-if="!row.locked" /><Unlock v-else /></el-icon>
+                    {{ row.locked ? '解锁项目' : '锁定项目' }}
+                  </el-dropdown-item>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
-            <el-popconfirm title="确定要删除该项目吗？" @confirm="handleDelete(row.id)">
+            <el-popconfirm
+              v-if="!row.locked"
+              title="确定要删除该项目吗？"
+              @confirm="handleDelete(row.id)"
+            >
               <template #reference>
                 <el-button link type="danger">删除</el-button>
               </template>
@@ -287,7 +300,7 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  Trophy, Plus, ArrowDown, User
+  Trophy, Plus, ArrowDown, User, Lock, Unlock
 } from '@element-plus/icons-vue'
 import { useEventStore } from '@/stores/event'
 import { useAthleteStore } from '@/stores/athlete'
@@ -332,6 +345,18 @@ function getEventStatusLabel(s: SportsEvent['status']) {
 }
 
 function handleStatusChange(row: SportsEvent, status: string) {
+  if (status === 'lock') {
+    if (row.locked) return
+    eventStore.lockEvent(row.id, '管理员')
+    ElMessage.success('项目已锁定，成绩和异常记录将不可修改')
+    return
+  }
+  if (status === 'unlock') {
+    if (!row.locked) return
+    eventStore.unlockEvent(row.id)
+    ElMessage.success('项目已解锁，可以继续调整成绩')
+    return
+  }
   eventStore.updateEventStatus(row.id, status as SportsEvent['status'])
   ElMessage.success(`状态已更新为"${eventStore.statusLabels[status as SportsEvent['status']]}"`)
 }

@@ -22,6 +22,7 @@ const defaultEvents: SportsEvent[] = [
     scoringMethod: 'time',
     scoringRules: defaultScoringRules,
     status: 'ongoing',
+    locked: false,
     createdAt: dayjs().subtract(1, 'day').toISOString(),
     description: '新生组男子100米短跑'
   },
@@ -37,6 +38,7 @@ const defaultEvents: SportsEvent[] = [
     scoringMethod: 'distance',
     scoringRules: defaultScoringRules,
     status: 'pending',
+    locked: false,
     createdAt: dayjs().subtract(1, 'day').toISOString(),
     description: '新生组女子跳远'
   },
@@ -52,6 +54,7 @@ const defaultEvents: SportsEvent[] = [
     scoringMethod: 'distance',
     scoringRules: defaultScoringRules,
     status: 'pending',
+    locked: false,
     createdAt: dayjs().subtract(12, 'hour').toISOString(),
     description: '大二男子铅球'
   },
@@ -67,6 +70,7 @@ const defaultEvents: SportsEvent[] = [
     scoringMethod: 'time',
     scoringRules: defaultScoringRules,
     status: 'pending',
+    locked: false,
     createdAt: dayjs().subtract(2, 'hour').toISOString(),
     description: '新生组男子4x100米接力'
   }
@@ -137,11 +141,12 @@ export const useEventStore = defineStore('event', () => {
 
   const activeEvents = computed(() => events.value.filter(e => e.status !== 'draft'))
 
-  function createEvent(data: Omit<SportsEvent, 'id' | 'createdAt' | 'status'>) {
+  function createEvent(data: Omit<SportsEvent, 'id' | 'createdAt' | 'status' | 'locked'>) {
     const event: SportsEvent = {
       id: generateId(),
       ...data,
       status: 'pending',
+      locked: false,
       createdAt: dayjs().toISOString()
     }
     events.value.push(event)
@@ -171,6 +176,32 @@ export const useEventStore = defineStore('event', () => {
     const index = events.value.findIndex(e => e.id === id)
     if (index !== -1) {
       const updated = { ...events.value[index], status }
+      events.value.splice(index, 1, updated)
+    }
+  }
+
+  function lockEvent(id: string, operator: string) {
+    const index = events.value.findIndex(e => e.id === id)
+    if (index !== -1) {
+      const updated = {
+        ...events.value[index],
+        locked: true,
+        lockedAt: dayjs().toISOString(),
+        lockedBy: operator
+      }
+      events.value.splice(index, 1, updated)
+    }
+  }
+
+  function unlockEvent(id: string) {
+    const index = events.value.findIndex(e => e.id === id)
+    if (index !== -1) {
+      const updated = {
+        ...events.value[index],
+        locked: false,
+        lockedAt: undefined,
+        lockedBy: undefined
+      }
       events.value.splice(index, 1, updated)
     }
   }
@@ -298,6 +329,8 @@ export const useEventStore = defineStore('event', () => {
     deleteEvent,
     getEventById,
     updateEventStatus,
+    lockEvent,
+    unlockEvent,
     getEntriesByEvent,
     getEntriesByEventAndRound,
     addAthletesToEvent,

@@ -32,6 +32,9 @@ export interface SportsEvent {
   scoringMethod: ScoringMethod
   scoringRules: number[]
   status: 'draft' | 'pending' | 'ongoing' | 'finished'
+  locked: boolean
+  lockedAt?: string
+  lockedBy?: string
   createdAt: string
   description?: string
 }

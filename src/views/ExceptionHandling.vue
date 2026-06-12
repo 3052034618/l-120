@@ -439,6 +439,11 @@ async function submitCreateForm() {
   const event = eventStore.getEventById(createForm.eventId)
   if (!event) return
 
+  if (event.locked) {
+    ElMessage.warning('该项目已锁定，无法新增异常记录')
+    return
+  }
+
   exceptionStore.addRecord({
     type: createForm.type,
     eventId: createForm.eventId,
@@ -543,6 +548,11 @@ function openHandleDialog(row: ExceptionRecord) {
 async function submitHandleForm() {
   await handleFormRef.value.validate()
   if (!handlingRecordId.value) return
+  const event = eventStore.getEventById(handlingRecord.value!.eventId)
+  if (event?.locked) {
+    ElMessage.warning('该项目已锁定，无法处理异常记录')
+    return
+  }
 
   let correctionDiff: ScoreCorrectionDiff | undefined
 

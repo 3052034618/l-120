@@ -42,7 +42,20 @@
           <span v-if="selectForm.group" style="font-size: 14px; margin-left: 12px; color: #606266">
             第{{ selectForm.group }}组
           </span>
+          <el-tag v-if="selectedEvent.locked" type="warning" effect="dark" style="margin-left: 12px">
+            <el-icon style="margin-right: 4px"><Lock /></el-icon>
+            已锁定
+          </el-tag>
         </div>
+        <el-alert
+          v-if="selectedEvent.locked"
+          type="warning"
+          :closable="false"
+          show-icon
+          style="margin-bottom: 16px"
+          title="项目已锁定，无法录入或修改成绩"
+          description="如需调整，请先在项目管理中解锁该项目"
+        />
 
         <div v-if="isTimedEvent" class="stopwatch-section mb-20">
           <div class="section-title" style="font-size: 14px">电子秒表</div>
@@ -226,7 +239,7 @@
 import { ref, reactive, computed, onUnmounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
-  EditPen, VideoPlay, VideoPause, Flag, RefreshRight, DataLine, Sort
+  EditPen, VideoPlay, VideoPause, Flag, RefreshRight, DataLine, Sort, Lock
 } from '@element-plus/icons-vue'
 import { useEventStore } from '@/stores/event'
 import { useScoreStore } from '@/stores/score'
@@ -326,6 +339,10 @@ function canSaveEntry(row: EntryRow) {
 
 function saveEntryScore(row: EntryRow) {
   if (!selectedEvent.value) return
+  if (selectedEvent.value.locked) {
+    ElMessage.warning('项目已锁定，无法修改成绩')
+    return
+  }
   const result = scoreStore.parseTimeString(row.tempScore)
   if (result === null) {
     ElMessage.error('成绩格式不正确')
