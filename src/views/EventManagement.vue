@@ -34,7 +34,7 @@
     </div>
 
     <div class="card-wrapper">
-      <el-table :data="filteredEvents" stripe style="width: 100%">
+      <el-table :data="filteredEvents" stripe style="width: 100%" row-key="id">
         <el-table-column prop="name" label="项目名称" min-width="160" />
         <el-table-column label="项目类型" width="100">
           <template #default="{ row }">

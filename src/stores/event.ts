@@ -170,10 +170,8 @@ export const useEventStore = defineStore('event', () => {
   function updateEventStatus(id: string, status: SportsEvent['status']) {
     const index = events.value.findIndex(e => e.id === id)
     if (index !== -1) {
-      events.value[index] = {
-        ...events.value[index],
-        status
-      }
+      const updated = { ...events.value[index], status }
+      events.value.splice(index, 1, updated)
     }
   }
 
