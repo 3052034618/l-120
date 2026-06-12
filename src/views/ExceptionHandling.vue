@@ -134,6 +134,9 @@
               :value="score.id"
             />
           </el-select>
+          <div v-if="createForm.type === 'correction' && !createForm.relatedScoreId" style="font-size: 12px; color: #e6a23c; margin-top: 4px">
+            提示：成绩更正建议选择关联具体成绩记录，处理时可同步更新成绩数据
+          </div>
         </el-form-item>
         <el-form-item label="标题" prop="title">
           <el-input v-model="createForm.title" placeholder="简要描述异常情况" />
@@ -170,7 +173,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="detailDialogVisible" title="异常记录详情" width="640px" destroy-on-close>
+    <el-dialog v-model="detailDialogVisible" title="异常记录详情" width="680px" destroy-on-close>
       <div v-if="currentRecord" class="detail-content">
         <div class="detail-header">
           <el-tag :type="getTypeTagType(currentRecord.type)" effect="dark" size="large">
@@ -195,6 +198,34 @@
           <el-descriptions-item v-if="currentRecord.evidence" label="证据附件" :span="2">
             {{ currentRecord.evidence }}
           </el-descriptions-item>
+          <el-descriptions-item v-if="currentRecord.relatedScoreId" label="关联成绩ID" :span="2">
+            <span style="font-family: monospace">{{ currentRecord.relatedScoreId }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item v-if="currentRecord.correctionDiff" label="成绩更正差异" :span="2">
+            <div class="correction-diff">
+              <div class="diff-row">
+                <span class="diff-label">更正前成绩：</span>
+                <el-tag type="danger" effect="plain">{{ currentRecord.correctionDiff.beforeDisplay }}</el-tag>
+                <span style="margin-left: 8px; font-size: 12px">
+                  {{ currentRecord.correctionDiff.beforeQualified ? '有效' : '无效' }}
+                </span>
+              </div>
+              <el-icon style="color: #909399"><ArrowDown /></el-icon>
+              <div class="diff-row">
+                <span class="diff-label">更正后成绩：</span>
+                <el-tag type="success" effect="dark">{{ currentRecord.correctionDiff.afterDisplay }}</el-tag>
+                <span style="margin-left: 8px; font-size: 12px">
+                  {{ currentRecord.correctionDiff.afterQualified ? '有效' : '无效' }}
+                </span>
+              </div>
+              <div class="diff-row diff-delta">
+                <span class="diff-label">差异：</span>
+                <span :class="getDeltaClass(currentRecord.correctionDiff)">
+                  {{ getDeltaText(currentRecord.correctionDiff) }}
+                </span>
+              </div>
+            </div>
+          </el-descriptions-item>
           <el-descriptions-item v-if="currentRecord.handler" label="处理人">
             {{ currentRecord.handler }}
           </el-descriptions-item>
@@ -208,8 +239,16 @@
       </div>
     </el-dialog>
 
-    <el-dialog v-model="handleDialogVisible" title="处理异常" width="560px" destroy-on-close>
-      <el-form :model="handleForm" :rules="handleRules" ref="handleFormRef" label-width="100px">
+    <el-dialog v-model="handleDialogVisible" title="处理异常" :width="isCorrectionWithScore ? 640 : 560" destroy-on-close>
+      <el-form :model="handleForm" :rules="handleRules" ref="handleFormRef" label-width="110px">
+        <el-alert
+          v-if="isCorrectionWithScore && relatedScoreInfo"
+          :title="'将同步更新关联成绩：' + relatedScoreInfo.label"
+          type="info"
+          show-icon
+          :closable="false"
+          style="margin-bottom: 16px"
+        />
         <el-form-item label="处理结果" prop="status">
           <el-radio-group v-model="handleForm.status">
             <el-radio value="approved">批准</el-radio>
@@ -217,6 +256,30 @@
             <el-radio value="resolved">已解决</el-radio>
           </el-radio-group>
         </el-form-item>
+
+        <template v-if="isCorrectionWithScore && (handleForm.status === 'approved' || handleForm.status === 'resolved')">
+          <el-divider content-position="left">成绩更正内容</el-divider>
+          <el-form-item label="更正前成绩">
+            <el-tag type="info" effect="plain" style="font-size: 14px; padding: 6px 14px">
+              {{ correctionForm.beforeDisplay }}
+              <span style="margin-left: 8px; font-weight: normal">
+                ({{ correctionForm.beforeQualified ? '有效' : '无效' }})
+              </span>
+            </el-tag>
+          </el-form-item>
+          <el-form-item label="更正后成绩" prop="correctionResult">
+            <el-input v-model="handleForm.correctionResult" :placeholder="correctionPlaceholder" style="width: 50%; display: inline-block">
+              <template #append>{{ correctionUnit }}</template>
+            </el-input>
+          </el-form-item>
+          <el-form-item label="是否有效">
+            <el-switch v-model="handleForm.correctionQualified" />
+          </el-form-item>
+          <el-form-item label="备注说明">
+            <el-input v-model="handleForm.correctionRemark" placeholder="添加到成绩备注中的说明（可选）" />
+          </el-form-item>
+        </template>
+
         <el-form-item label="处理人" prop="handler">
           <el-input v-model="handleForm.handler" placeholder="请输入处理人姓名" />
         </el-form-item>
@@ -240,13 +303,13 @@
 <script setup lang="ts">
 import { ref, reactive, computed } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Warning, Plus } from '@element-plus/icons-vue'
+import { Warning, Plus, ArrowDown } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import { useExceptionStore } from '@/stores/exception'
 import { useEventStore } from '@/stores/event'
 import { useAthleteStore } from '@/stores/athlete'
 import { useScoreStore } from '@/stores/score'
-import type { ExceptionRecord, ExceptionType, ExceptionStatus, ScoreRecord } from '@/types'
+import type { ExceptionRecord, ExceptionType, ExceptionStatus, ScoreRecord, ScoreCorrectionDiff, SportsEvent } from '@/types'
 
 const exceptionStore = useExceptionStore()
 const eventStore = useEventStore()
@@ -288,6 +351,25 @@ function getScoreLabel(score: ScoreRecord) {
   const entry = eventStore.eventEntries.find(e => e.id === score.eventEntryId)
   const event = eventStore.getEventById(score.eventId)
   return `${event?.name || ''} - ${entry?.athlete.name || ''} - 第${score.roundNumber}轮${score.laneNumber ? ' ' + score.laneNumber + '道' : ''} (${score.resultDisplay})`
+}
+
+function getDeltaClass(diff: ScoreCorrectionDiff) {
+  if (!diff.beforeQualified && diff.afterQualified) return 'delta-improved'
+  if (diff.beforeQualified && !diff.afterQualified) return 'delta-worse'
+  if (!diff.beforeQualified && !diff.afterQualified) return 'delta-neutral'
+  const delta = diff.afterResult - diff.beforeResult
+  if (delta === 0) return 'delta-neutral'
+  return delta < 0 ? 'delta-improved' : 'delta-worse'
+}
+
+function getDeltaText(diff: ScoreCorrectionDiff) {
+  if (!diff.beforeQualified && diff.afterQualified) return '由无效改为有效，可参与排名'
+  if (diff.beforeQualified && !diff.afterQualified) return '由有效改为无效，不再参与排名'
+  if (!diff.beforeQualified && !diff.afterQualified) return '均为无效成绩'
+  const delta = Math.abs(diff.afterResult - diff.beforeResult)
+  const direction = diff.afterResult < diff.beforeResult ? '更快' : '更慢'
+  if (delta === 0) return '成绩未变'
+  return `${direction} ${delta.toFixed(2)} ${diff.afterDisplay.includes('m') ? '米' : '秒'}`
 }
 
 function handleDelete(id: string) {
@@ -372,10 +454,21 @@ function openDetailDialog(row: ExceptionRecord) {
 const handleDialogVisible = ref(false)
 const handleFormRef = ref()
 const handlingRecordId = ref<string | null>(null)
+const handlingRecord = ref<ExceptionRecord | null>(null)
+const correctionForm = reactive({
+  beforeResult: 0,
+  beforeDisplay: '',
+  beforeQualified: true,
+  event: null as SportsEvent | null
+})
+
 const handleForm = reactive({
   status: 'resolved' as ExceptionStatus,
   handler: '',
-  resolution: ''
+  resolution: '',
+  correctionResult: '',
+  correctionQualified: true,
+  correctionRemark: ''
 })
 
 const handleRules = {
@@ -384,13 +477,54 @@ const handleRules = {
   resolution: [{ required: true, message: '请输入处理说明', trigger: 'blur' }]
 }
 
+const isCorrectionWithScore = computed(() => {
+  return handlingRecord.value?.type === 'correction' && !!handlingRecord.value?.relatedScoreId
+})
+
+const relatedScoreInfo = computed(() => {
+  if (!handlingRecord.value?.relatedScoreId) return null
+  const score = scoreStore.getScoreById(handlingRecord.value.relatedScoreId)
+  if (!score) return null
+  return { score, label: getScoreLabel(score) }
+})
+
+const correctionPlaceholder = computed(() => {
+  if (!correctionForm.event) return '请输入成绩'
+  return correctionForm.event.scoringMethod === 'time'
+    ? '如：10.85 或 1\'05.23'
+    : '如：6.85'
+})
+
+const correctionUnit = computed(() => {
+  if (!correctionForm.event) return ''
+  return correctionForm.event.scoringMethod === 'time' ? 's' : 'm'
+})
+
 function openHandleDialog(row: ExceptionRecord) {
   handlingRecordId.value = row.id
+  handlingRecord.value = row
   Object.assign(handleForm, {
     status: 'resolved' as ExceptionStatus,
     handler: '',
-    resolution: ''
+    resolution: '',
+    correctionResult: '',
+    correctionQualified: true,
+    correctionRemark: ''
   })
+
+  if (row.type === 'correction' && row.relatedScoreId) {
+    const score = scoreStore.getScoreById(row.relatedScoreId)
+    const event = eventStore.getEventById(row.eventId)
+    if (score && event) {
+      correctionForm.beforeResult = score.result
+      correctionForm.beforeDisplay = score.resultDisplay
+      correctionForm.beforeQualified = score.isQualified
+      correctionForm.event = event
+      handleForm.correctionResult = ''
+      handleForm.correctionQualified = score.isQualified
+    }
+  }
+
   handleDialogVisible.value = true
 }
 
@@ -398,11 +532,56 @@ async function submitHandleForm() {
   await handleFormRef.value.validate()
   if (!handlingRecordId.value) return
 
+  let correctionDiff: ScoreCorrectionDiff | undefined
+
+  if (isCorrectionWithScore.value && (handleForm.status === 'approved' || handleForm.status === 'resolved')) {
+    const scoreId = handlingRecord.value!.relatedScoreId!
+    const score = scoreStore.getScoreById(scoreId)
+    const event = correctionForm.event
+
+    if (!score || !event) {
+      ElMessage.warning('未找到关联成绩记录，仅更新处理状态')
+    } else {
+      const parsedResult = scoreStore.parseTimeString(handleForm.correctionResult)
+      if (parsedResult === null) {
+        ElMessage.error('更正后成绩格式不正确，请重新输入')
+        return
+      }
+
+      const beforeDisplay = score.resultDisplay
+      const beforeQualified = score.isQualified
+
+      const newRemark = [score.remark, handleForm.correctionRemark, `[更正于 ${dayjs().format('YYYY-MM-DD HH:mm')}]`]
+        .filter(Boolean).join('；')
+
+      const scoringMethod = event.scoringMethod === 'distance' ? 'distance' : 'time'
+      scoreStore.updateScore(scoreId, {
+        result: parsedResult,
+        resultDisplay: scoreStore.formatResult(parsedResult, scoringMethod),
+        isQualified: handleForm.correctionQualified,
+        remark: newRemark,
+        scoringMethod
+      })
+
+      correctionDiff = {
+        beforeResult: score.result,
+        afterResult: parsedResult,
+        beforeDisplay,
+        afterDisplay: scoreStore.formatResult(parsedResult, scoringMethod),
+        beforeQualified,
+        afterQualified: handleForm.correctionQualified
+      }
+
+      ElMessage.success('成绩已同步更新')
+    }
+  }
+
   exceptionStore.handleRecord(
     handlingRecordId.value,
     handleForm.status,
     handleForm.resolution,
-    handleForm.handler
+    handleForm.handler,
+    correctionDiff
   )
 
   ElMessage.success('处理完成')
@@ -420,4 +599,34 @@ async function submitHandleForm() {
 .detail-content {
   padding: 4px 0;
 }
+
+.correction-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: #f5f7fa;
+  border-radius: 6px;
+}
+
+.diff-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.diff-label {
+  color: #606266;
+  font-size: 13px;
+  min-width: 88px;
+}
+
+.diff-delta span {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.delta-improved { color: #67c23a; }
+.delta-worse { color: #f56c6c; }
+.delta-neutral { color: #909399; }
 </style>

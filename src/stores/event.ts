@@ -1,14 +1,15 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import dayjs from 'dayjs'
 import type { SportsEvent, EventType, GenderGroup, AgeGroup, PromotionRule, ScoringMethod, EventEntry } from '@/types'
 import { useAthleteStore } from './athlete'
+import { saveToStorage, loadFromStorage } from '@/utils/storage'
 
 const generateId = () => Math.random().toString(36).substring(2, 10)
 
 const defaultScoringRules = [7, 5, 4, 3, 2, 1]
 
-const mockEvents: SportsEvent[] = [
+const defaultEvents: SportsEvent[] = [
   {
     id: 'e1',
     name: '男子100米',
@@ -71,9 +72,34 @@ const mockEvents: SportsEvent[] = [
   }
 ]
 
+const EVENTS_KEY = 'events'
+const EVENT_ENTRIES_KEY = 'event_entries'
+const EVENTS_INIT_FLAG = 'events_initialized'
+
 export const useEventStore = defineStore('event', () => {
-  const events = ref<SportsEvent[]>(mockEvents)
-  const eventEntries = ref<EventEntry[]>([])
+  const initFlag = loadFromStorage<boolean>(EVENTS_INIT_FLAG, false)
+  const storedEvents = loadFromStorage<SportsEvent[]>(EVENTS_KEY, [])
+  const storedEntries = loadFromStorage<EventEntry[]>(EVENT_ENTRIES_KEY, [])
+
+  const initialEvents = initFlag && storedEvents.length > 0
+    ? storedEvents
+    : defaultEvents
+
+  const initialEntries = initFlag
+    ? storedEntries
+    : []
+
+  const events = ref<SportsEvent[]>(initialEvents)
+  const eventEntries = ref<EventEntry[]>(initialEntries)
+
+  if (!initFlag) {
+    saveToStorage(EVENTS_INIT_FLAG, true)
+    saveToStorage(EVENTS_KEY, events.value)
+    saveToStorage(EVENT_ENTRIES_KEY, eventEntries.value)
+  }
+
+  watch(events, (val) => saveToStorage(EVENTS_KEY, val), { deep: true })
+  watch(eventEntries, (val) => saveToStorage(EVENT_ENTRIES_KEY, val), { deep: true })
 
   const eventTypeLabels: Record<EventType, string> = {
     sprint: '短跑',

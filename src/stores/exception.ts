@@ -1,12 +1,26 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import dayjs from 'dayjs'
-import type { ExceptionRecord, ExceptionType, ExceptionStatus } from '@/types'
+import type { ExceptionRecord, ExceptionType, ExceptionStatus, ScoreCorrectionDiff } from '@/types'
+import { saveToStorage, loadFromStorage } from '@/utils/storage'
 
 const generateId = () => Math.random().toString(36).substring(2, 10)
 
+const EXCEPTIONS_KEY = 'exceptions'
+const EXCEPTIONS_INIT_FLAG = 'exceptions_initialized'
+
 export const useExceptionStore = defineStore('exception', () => {
-  const records = ref<ExceptionRecord[]>([])
+  const initFlag = loadFromStorage<boolean>(EXCEPTIONS_INIT_FLAG, false)
+  const storedRecords = loadFromStorage<ExceptionRecord[]>(EXCEPTIONS_KEY, [])
+
+  const records = ref<ExceptionRecord[]>(initFlag ? storedRecords : [])
+
+  if (!initFlag) {
+    saveToStorage(EXCEPTIONS_INIT_FLAG, true)
+    saveToStorage(EXCEPTIONS_KEY, records.value)
+  }
+
+  watch(records, (val) => saveToStorage(EXCEPTIONS_KEY, val), { deep: true })
 
   const typeLabels: Record<ExceptionType, string> = {
     appeal: '申诉',
@@ -48,13 +62,22 @@ export const useExceptionStore = defineStore('exception', () => {
     }
   }
 
-  function handleRecord(id: string, status: ExceptionStatus, resolution: string, handler: string) {
+  function handleRecord(
+    id: string,
+    status: ExceptionStatus,
+    resolution: string,
+    handler: string,
+    correctionDiff?: ScoreCorrectionDiff
+  ) {
     const record = records.value.find(r => r.id === id)
     if (record) {
       record.status = status
       record.resolution = resolution
       record.handler = handler
       record.handledAt = dayjs().toISOString()
+      if (correctionDiff) {
+        record.correctionDiff = correctionDiff
+      }
     }
   }
 

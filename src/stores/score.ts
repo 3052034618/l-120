@@ -1,14 +1,38 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import dayjs from 'dayjs'
 import type { ScoreRecord, RankingItem, TeamScore } from '@/types'
 import { useEventStore } from './event'
+import { saveToStorage, loadFromStorage } from '@/utils/storage'
 
 const generateId = () => Math.random().toString(36).substring(2, 10)
 
+const SCORES_KEY = 'scores'
+const SCORES_INIT_FLAG = 'scores_initialized'
+
+export interface ScoreCorrectionDiff {
+  beforeResult: number
+  afterResult: number
+  beforeDisplay: string
+  afterDisplay: string
+  beforeQualified: boolean
+  afterQualified: boolean
+}
+
 export const useScoreStore = defineStore('score', () => {
   const eventStore = useEventStore()
-  const scores = ref<ScoreRecord[]>([])
+
+  const initFlag = loadFromStorage<boolean>(SCORES_INIT_FLAG, false)
+  const storedScores = loadFromStorage<ScoreRecord[]>(SCORES_KEY, [])
+
+  const scores = ref<ScoreRecord[]>(initFlag ? storedScores : [])
+
+  if (!initFlag) {
+    saveToStorage(SCORES_INIT_FLAG, true)
+    saveToStorage(SCORES_KEY, scores.value)
+  }
+
+  watch(scores, (val) => saveToStorage(SCORES_KEY, val), { deep: true })
 
   function formatResult(result: number, scoringMethod: 'time' | 'distance'): string {
     if (scoringMethod === 'time') {
@@ -25,18 +49,48 @@ export const useScoreStore = defineStore('score', () => {
   }
 
   function parseTimeString(str: string): number | null {
-    const cleaned = str.replace(/["'s\s]/g, '').replace(/m/g, '')
+    if (!str || typeof str !== 'string') return null
+    let cleaned = str.trim()
+    cleaned = cleaned.replace(/\s+/g, '')
+    cleaned = cleaned.replace(/m$/, '')
+    cleaned = cleaned.replace(/"$/, '')
+
     if (cleaned.includes("'")) {
       const parts = cleaned.split("'")
-      const minutes = parseFloat(parts[0]) || 0
-      const seconds = parseFloat(parts[1]) || 0
-      return minutes * 60 + seconds
+      const minutes = parseFloat(parts[0])
+      const secondsStr = parts[1] || '0'
+      const seconds = parseFloat(secondsStr)
+      const total = (isNaN(minutes) ? 0 : minutes) * 60 + (isNaN(seconds) ? 0 : seconds)
+      return total > 0 ? total : null
     }
+
     const val = parseFloat(cleaned)
-    return isNaN(val) ? null : val
+    return isNaN(val) || val <= 0 ? null : val
+  }
+
+  function findExistingScore(eventEntryId: string, roundNumber: number): ScoreRecord | undefined {
+    return scores.value.find(
+      s => s.eventEntryId === eventEntryId && s.roundNumber === roundNumber
+    )
   }
 
   function addScore(data: Omit<ScoreRecord, 'id' | 'recordedAt' | 'resultDisplay'> & { scoringMethod: 'time' | 'distance' }) {
+    const existing = findExistingScore(data.eventEntryId, data.roundNumber)
+    if (existing) {
+      const updated: ScoreRecord = {
+        ...existing,
+        ...data,
+        resultDisplay: formatResult(data.result, data.scoringMethod),
+        recordedAt: dayjs().toISOString()
+      }
+      delete (updated as any).scoringMethod
+      const idx = scores.value.findIndex(s => s.id === existing.id)
+      if (idx !== -1) {
+        scores.value[idx] = updated
+      }
+      return { record: updated, isNew: false, diff: getDiff(existing, updated, data.scoringMethod) }
+    }
+
     const record: ScoreRecord = {
       id: generateId(),
       ...data,
@@ -45,7 +99,18 @@ export const useScoreStore = defineStore('score', () => {
     }
     delete (record as any).scoringMethod
     scores.value.push(record)
-    return record
+    return { record, isNew: true, diff: null }
+  }
+
+  function getDiff(before: ScoreRecord, after: ScoreRecord, scoringMethod: 'time' | 'distance'): ScoreCorrectionDiff {
+    return {
+      beforeResult: before.result,
+      afterResult: after.result,
+      beforeDisplay: before.resultDisplay,
+      afterDisplay: after.resultDisplay,
+      beforeQualified: before.isQualified,
+      afterQualified: after.isQualified
+    }
   }
 
   function updateScore(id: string, data: Partial<ScoreRecord> & { scoringMethod?: 'time' | 'distance' }) {
@@ -57,7 +122,9 @@ export const useScoreStore = defineStore('score', () => {
       }
       delete (updated as any).scoringMethod
       scores.value[index] = updated
+      return { before: scores.value[index], after: updated }
     }
+    return null
   }
 
   function deleteScore(id: string) {
@@ -79,12 +146,19 @@ export const useScoreStore = defineStore('score', () => {
     return scores.value.filter(s => s.eventId === eventId && s.roundNumber === roundNumber)
   }
 
+  function getScoreById(id: string) {
+    return scores.value.find(s => s.id === id)
+  }
+
   function calculateGroupRankings(eventId: string, roundNumber: number, groupNumber: number) {
     const event = eventStore.getEventById(eventId)
     if (!event) return []
 
     const groupScores = scores.value.filter(
-      s => s.eventId === eventId && s.roundNumber === roundNumber && s.groupNumber === groupNumber
+      s => s.eventId === eventId
+        && s.roundNumber === roundNumber
+        && s.groupNumber === groupNumber
+        && s.isQualified
     )
 
     const athleteBests = new Map<string, ScoreRecord>()
@@ -217,6 +291,7 @@ export const useScoreStore = defineStore('score', () => {
     getScoresByEvent,
     getScoresByEventEntry,
     getScoresByEventAndRound,
+    getScoreById,
     calculateGroupRankings,
     getEventRankings
   }

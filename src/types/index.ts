@@ -94,6 +94,15 @@ export interface TeamScore {
 export type ExceptionType = 'appeal' | 'replay' | 'correction'
 export type ExceptionStatus = 'pending' | 'approved' | 'rejected' | 'resolved'
 
+export interface ScoreCorrectionDiff {
+  beforeResult: number
+  afterResult: number
+  beforeDisplay: string
+  afterDisplay: string
+  beforeQualified: boolean
+  afterQualified: boolean
+}
+
 export interface ExceptionRecord {
   id: string
   type: ExceptionType
@@ -110,4 +119,5 @@ export interface ExceptionRecord {
   resolution?: string
   createdAt: string
   handledAt?: string
+  correctionDiff?: ScoreCorrectionDiff
 }

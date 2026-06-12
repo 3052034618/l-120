@@ -1,10 +1,11 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import type { Athlete, GenderGroup, AgeGroup } from '@/types'
+import { saveToStorage, loadFromStorage } from '@/utils/storage'
 
 const generateId = () => Math.random().toString(36).substring(2, 10)
 
-const mockAthletes: Athlete[] = [
+const defaultAthletes: Athlete[] = [
   { id: 'a1', name: '张三', studentId: '2023001', team: '计算机学院', gender: 'male', ageGroup: 'freshman', contact: '13800138001' },
   { id: 'a2', name: '李四', studentId: '2023002', team: '计算机学院', gender: 'male', ageGroup: 'freshman', contact: '13800138002' },
   { id: 'a3', name: '王五', studentId: '2023003', team: '计算机学院', gender: 'male', ageGroup: 'freshman', contact: '13800138003' },
@@ -23,8 +24,27 @@ const mockAthletes: Athlete[] = [
   { id: 'a16', name: '韩子轩', studentId: '2021002', team: '机械工程学院', gender: 'male', ageGroup: 'junior', contact: '13800138016' },
 ]
 
+const STORAGE_KEY = 'athletes'
+const INIT_FLAG_KEY = 'initialized'
+
 export const useAthleteStore = defineStore('athlete', () => {
-  const athletes = ref<Athlete[]>(mockAthletes)
+  const initialized = loadFromStorage<boolean>(INIT_FLAG_KEY, false)
+  const storedAthletes = loadFromStorage<Athlete[]>(STORAGE_KEY, [])
+
+  const initialAthletes = initialized && storedAthletes.length > 0
+    ? storedAthletes
+    : defaultAthletes
+
+  const athletes = ref<Athlete[]>(initialAthletes)
+
+  if (!initialized) {
+    saveToStorage(INIT_FLAG_KEY, true)
+    saveToStorage(STORAGE_KEY, athletes.value)
+  }
+
+  watch(athletes, (val) => {
+    saveToStorage(STORAGE_KEY, val)
+  }, { deep: true })
 
   const allTeams = computed(() => {
     const teams = new Set(athletes.value.map(a => a.team))

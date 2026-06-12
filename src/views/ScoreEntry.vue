@@ -334,7 +334,7 @@ function saveEntryScore(row: EntryRow) {
 
   const scoringMethod = selectedEvent.value.scoringMethod === 'time' ? 'time' : 'distance'
 
-  scoreStore.addScore({
+  const { isNew, diff } = scoreStore.addScore({
     eventId: selectForm.eventId,
     eventEntryId: row.id,
     athleteId: row.athleteId,
@@ -350,7 +350,18 @@ function saveEntryScore(row: EntryRow) {
     recorder: selectForm.recorder
   })
 
-  ElMessage.success(`已保存 ${row.athlete.name} 的成绩`)
+  if (isNew) {
+    ElMessage.success(`已保存 ${row.athlete.name} 的成绩`)
+  } else {
+    let msg = `已更新 ${row.athlete.name} 的成绩`
+    if (diff) {
+      msg += ` (${diff.beforeDisplay} → ${diff.afterDisplay})`
+      if (diff.beforeQualified !== diff.afterQualified) {
+        msg += diff.afterQualified ? '，恢复有效' : '，标记无效'
+      }
+    }
+    ElMessage.success(msg)
+  }
   refreshPreview()
 }
 
